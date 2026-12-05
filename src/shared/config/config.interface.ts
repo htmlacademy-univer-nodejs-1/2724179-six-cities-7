@@ -3,6 +3,7 @@ export type AppConfig = {
   DB_HOST: string;
   DB_URI: string;
   SALT: string;
+  JWT_SECRET: string;
   UPLOAD_DIRECTORY: string;
 };
 

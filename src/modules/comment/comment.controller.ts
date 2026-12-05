@@ -1,6 +1,7 @@
 import {Request, Response} from 'express';
 import {inject, injectable} from 'inversify';
-import {AuthService} from '../../shared/auth/auth.service.js';
+import {AuthService, AuthSession} from '../../shared/auth/auth.service.js';
+import {RequireAuthMiddleware} from '../../shared/middleware/require-auth.middleware.js';
 import {Component} from '../../shared/container/component.js';
 import {Controller} from '../../shared/controller/controller.js';
 import {DocumentExistsMiddleware} from '../../shared/middleware/document-exists.middleware.js';
@@ -23,7 +24,7 @@ export class CommentController extends Controller {
     super();
     this.addRoutes([
       {path: '/offers/:offerId/comments', method: 'get', middleware: [new ValidateObjectIdMiddleware('offerId'), new DocumentExistsMiddleware(this.offers, 'offerId', 'Предложение')], handler: this.index},
-      {path: '/offers/:offerId/comments', method: 'post', middleware: [new ValidateObjectIdMiddleware('offerId'), new ValidateMiddleware(createCommentSchema), new DocumentExistsMiddleware(this.offers, 'offerId', 'Предложение')], handler: this.create}
+      {path: '/offers/:offerId/comments', method: 'post', middleware: [new RequireAuthMiddleware(this.auth), new ValidateObjectIdMiddleware('offerId'), new ValidateMiddleware(createCommentSchema), new DocumentExistsMiddleware(this.offers, 'offerId', 'Предложение')], handler: this.create}
     ]);
   }
 
@@ -37,7 +38,7 @@ export class CommentController extends Controller {
   }
 
   private async create(req: Request, res: Response): Promise<void> {
-    const session = await this.auth.current(req);
+    const session = res.locals.session as AuthSession;
     const comment = await this.comments.create({text: req.body.text, rating: req.body.rating, offerId: req.params.offerId, userId: session.user.id});
     await comment.populate('author');
     this.created(res, this.response(comment));
