@@ -6,6 +6,7 @@ import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Types} from 'mongoose';
+import {SignJWT} from 'jose';
 import {AuthService} from '../dist/shared/auth/auth.service.js';
 import {hashPassword} from '../dist/shared/auth/password.js';
 import {createExceptionFilter} from '../dist/shared/errors/exception-filter.js';
@@ -43,10 +44,6 @@ test('validation, comments, anonymous access and user sessions', async () => {
     async deleteById(id) { const index = offers.findIndex((offer) => offer.id === id); return index < 0 ? null : offers.splice(index, 1)[0]; }
   };
   const auth = new AuthService(userService, {get: () => 'test-secret'});
-  const anonymous = userDocument({name: 'Аноним', email: 'anonymous@local.invalid', type: 'regular'});
-  users.push(anonymous);
-  const optional = auth.optional.bind(auth);
-  auth.current = async (req) => await optional(req) ?? {user: anonymous, sessionId: ''};
   const comments = [];
   const commentService = {
     async create(data) {
@@ -96,23 +93,58 @@ test('validation, comments, anonymous access and user sessions', async () => {
     response = await request('/users/login', json('POST', {email: 'one@example.com', password: 'secret12'})); const token1 = (await response.json()).token;
     response = await request('/users/login', json('POST', {email: 'two@example.com', password: 'secret12'})); const token2 = (await response.json()).token;
     const body = {title:'An apartment', description:'A lovely apartment in Paris', postDate:'2026-01-01T00:00:00.000Z', city:{name:'Paris', location:{latitude:48.85661, longitude:2.351499}}, previewImage:'https://example.com/a', images:Array.from({length: 6}, (_, i) => `https://example.com/${i}`), isPremium:true, rating:4, type:'apartment', rooms:1, guests:2, price:100, facilities:['Breakfast'], location:{latitude:1, longitude:2}};
+    for (const [path, method] of [['/offers', 'POST'], ['/offers/not-an-id', 'PATCH'], ['/offers/not-an-id', 'DELETE'], ['/offers/not-an-id/comments', 'POST'], ['/favorites', 'GET'], ['/favorites/not-an-id', 'PUT'], ['/favorites/not-an-id', 'DELETE'], ['/users/status', 'GET'], ['/users/logout', 'DELETE']]) {
+      assert.equal((await request(path, {method})).status, 401, `${method} ${path} must require authentication`);
+    }
+    assert.equal(users.length, 3);
+    response = await request('/users/status', {headers:{authorization:`Bearer ${token1}`}});
+    assert.equal(response.status, 200);
+    const profile = await response.json();
+    assert.equal(profile.id, users[0].id);
+    assert.equal(profile.sessions, undefined);
+    assert.equal(profile.password, undefined);
+    const sign = (claims, key = 'test-secret', algorithm = 'HS256') => new SignJWT(claims).setProtectedHeader({alg: algorithm}).sign(new TextEncoder().encode(key));
+    const claims = {sub: users[0].id, jti: users[0].sessions[0], exp: Math.floor(Date.now() / 1000) + 3600};
+    const invalidTokens = ['bad-token', await sign(claims, 'another-secret'), await sign({...claims, exp: 1}), await sign({...claims, jti: 'unknown-session'}), await sign({...claims, sub: new Types.ObjectId().toString()}), await sign({...claims, sub: 'invalid-id'}), await sign({sub: claims.sub, jti: claims.jti}), await sign(claims, 'test-secret', 'HS384')];
+    for (const token of invalidTokens) {
+      for (const path of ['/users/status', '/offers']) {
+        assert.equal((await request(path, {headers:{authorization:`Bearer ${token}`}})).status, 401);
+      }
+    }
+    assert.equal((await request('/users/status', {headers:{authorization:'Basic credentials'}})).status, 401);
+    response = await request('/offers', json('POST', {...body, authorId: users[1].id}, token1)); assert.equal(response.status, 400);
     response = await request('/offers', json('POST', {...body, rooms: 0}, token1)); assert.equal(response.status, 400);
-    response = await request('/offers', json('POST', body)); assert.equal(response.status, 201); const offer = await response.json(); assert.equal(offer.author.id, anonymous.id); assert.equal(offer.author.password, undefined); assert.equal(offer.commentsCount, 0);
-    response = await request(`/offers/${offer.id}`, json('PATCH', {title:'Changed title'}, token2)); assert.equal(response.status, 200);
+    response = await request('/offers', json('POST', body, token1)); assert.equal(response.status, 201); const offer = await response.json(); assert.equal(offer.author.id, users[0].id); assert.equal(offer.author.password, undefined); assert.equal(offer.commentsCount, 0);
+    response = await request(`/offers/${offer.id}`, json('PATCH', {title:'Changed title'}, token2)); assert.equal(response.status, 403);
+    response = await request(`/offers/${offer.id}`, json('PATCH', {title:'Changed title'}, token1)); assert.equal(response.status, 200);
     response = await request(`/offers/${offer.id}`, json('PATCH', {author:users[1].id}, token1)); assert.equal(response.status, 400);
     response = await request('/offers/not-an-id/comments'); assert.equal(response.status, 400);
-    response = await request(`/offers/${offer.id}/comments`, json('POST', {text:'bad', rating:5})); assert.equal(response.status, 400);
-    response = await request(`/offers/${offer.id}/comments`, json('POST', {text:'Great place', rating:5})); assert.equal(response.status, 201); assert.equal((await response.json()).author.id, anonymous.id);
+    response = await request(`/offers/${offer.id}/comments`, json('POST', {text:'bad', rating:5}, token1)); assert.equal(response.status, 400);
+    response = await request(`/offers/${offer.id}/comments`, json('POST', {text:'Great place', rating:5}, token2)); assert.equal(response.status, 201); assert.equal((await response.json()).author.id, users[1].id);
     response = await request(`/offers/${offer.id}/comments`); assert.equal((await response.json()).length, 1);
     response = await request(`/offers/${new Types.ObjectId()}/comments`); assert.equal(response.status, 404);
     response = await request(`/favorites/${offer.id}`, {method:'PUT', headers:{authorization:`Bearer ${token2}`}}); assert.equal(response.status, 200); assert.equal((await response.json()).isFavorite, true);
     response = await request('/favorites', {headers:{authorization:`Bearer ${token1}`}}); assert.deepEqual(await response.json(), []);
     response = await request(`/offers/${offer.id}`, {headers:{authorization:`Bearer ${token2}`}}); assert.equal((await response.json()).isFavorite, true);
     response = await request(`/offers/${offer.id}`); assert.equal((await response.json()).isFavorite, false);
+    for (const path of ['/offers', '/cities/Paris/offers/premium']) {
+      for (const [token, expected] of [[undefined, false], [token1, false], [token2, true]]) {
+        response = await request(path, {headers:token ? {authorization:`Bearer ${token}`} : {}});
+        assert.equal(response.status, 200);
+        assert.equal((await response.json())[0].isFavorite, expected);
+      }
+    }
+    response = await request('/favorites', {headers:{authorization:`Bearer ${token2}`}});
+    assert.equal((await response.json())[0].id, offer.id);
+    response = await request(`/offers/${offer.id}`, {method:'DELETE', headers:{authorization:`Bearer ${token2}`}}); assert.equal(response.status, 403);
+    response = await request(`/offers/${offer.id}/comments`, json('POST', {text:'Great place', rating:5, userId:users[0].id}, token2)); assert.equal(response.status, 400);
     response = await request(`/favorites/${offer.id}`, {method:'DELETE', headers:{authorization:`Bearer ${token2}`}}); assert.equal(response.status, 204);
+    response = await request('/users/login', json('POST', {email: 'two@example.com', password: 'secret12'})); const otherToken = (await response.json()).token;
     response = await request('/users/logout', {method:'DELETE', headers:{authorization:`Bearer ${token2}`}}); assert.equal(response.status, 204);
     response = await request('/users/status', {headers:{authorization:`Bearer ${token2}`}}); assert.equal(response.status, 401);
-    response = await request(`/offers/${offer.id}`, {method:'DELETE'}); assert.equal(response.status, 204);
+    response = await request('/users/status', {headers:{authorization:`Bearer ${otherToken}`}}); assert.equal(response.status, 200);
+    response = await request('/favorites', {headers:{authorization:`Bearer ${token2}`}}); assert.equal(response.status, 401);
+    response = await request(`/offers/${offer.id}`, {method:'DELETE', headers:{authorization:`Bearer ${token1}`}}); assert.equal(response.status, 204);
     response = await request(`/offers/${offer.id}`); assert.equal(response.status, 404);
     response = await request('/users/login', {method:'POST', headers:{'content-type':'application/json'}, body:'{'}); assert.equal(response.status, 400);
   } finally { server.close(); await rm(uploadDirectory, {recursive: true, force: true}); }

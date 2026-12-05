@@ -395,7 +395,7 @@ paths:
       tags:
         - Users
       summary: Выйти из закрытой части приложения
-      description: Завершает текущий пользовательский сеанс или отзывает токен.
+      description: Отзывает переданный JWT. Остальные токены пользователя продолжают действовать.
       operationId: logoutUser
       security:
         - bearerAuth: []
@@ -595,7 +595,7 @@ components:
       properties:
         token:
           type: string
-          description: Токен для передачи в заголовке Authorization.
+          description: "JWT (HS256), действующий 7 дней, для передачи как Authorization: Bearer <token>."
           example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example
 
     Location:
