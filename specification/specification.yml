@@ -41,7 +41,7 @@ paths:
       parameters:
         - name: limit
           in: query
-          description: Количество предложений в ответе.
+          description: Положительное безопасное целое число предложений в ответе.
           required: false
           schema:
             type: integer
@@ -59,6 +59,8 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -113,6 +115,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -260,6 +264,8 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 

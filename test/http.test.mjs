@@ -120,6 +120,10 @@ test('validation, comments, anonymous access, CORS and user sessions', async (t)
     for (const [path, method] of [['/offers', 'POST'], ['/offers/not-an-id', 'PATCH'], ['/offers/not-an-id', 'DELETE'], ['/offers/not-an-id/comments', 'POST'], ['/favorites', 'GET'], ['/favorites/not-an-id', 'PUT'], ['/favorites/not-an-id', 'DELETE'], ['/users/status', 'GET'], ['/users/logout', 'DELETE']]) {
       assert.equal((await request(path, {method})).status, 401, `${method} ${path} must require authentication`);
     }
+    for (const query of ['0', '-1', '1.5', 'NaN', '9007199254740992', '1e3', '1&limit=2', '1&limit[]=2']) {
+      assert.equal((await request(`/offers?limit=${query}`)).status, 400, query);
+    }
+    assert.equal((await request('/offers?limit[]=1')).status, 400);
     assert.equal(users.length, 3);
     response = await request('/users/status', {headers:{authorization:`Bearer ${token1}`}});
     assert.equal(response.status, 200);

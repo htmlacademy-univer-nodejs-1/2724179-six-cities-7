@@ -1,3 +1,4 @@
+import {createOfferSchema, createUserSchema} from '../shared/middleware/schemas.js';
 import {Facility, HousingType, Offer} from '../types/offer.type.js';
 import {UserType} from '../types/user.type.js';
 
@@ -37,7 +38,14 @@ export function createOffer(line: string): Offer {
     longitude
   ] = fields;
 
-  return {
+  if (![isPremium, isFavorite].every((value) => value === 'true' || value === 'false')) {
+    throw new Error('Флаги isPremium и isFavorite должны быть true или false');
+  }
+  if ([cityLatitude, cityLongitude, rating, rooms, guests, price, latitude, longitude].some((value) => value.trim() === '')) {
+    throw new Error('Числовые поля не должны быть пустыми');
+  }
+
+  const offer: Offer = {
     title,
     description,
     postDate: new Date(postDate),
@@ -70,5 +78,23 @@ export function createOffer(line: string): Offer {
       latitude: Number(latitude),
       longitude: Number(longitude)
     }
+  };
+
+  const {author, isFavorite: favorite, commentsCount, ...data} = offer;
+  void favorite;
+  void commentsCount;
+  const {avatarPath, ...userData} = author;
+  const offerResult = createOfferSchema.validate({...data, postDate}, {abortEarly: false, convert: false});
+  const userResult = createUserSchema.validate(userData, {abortEarly: false, convert: false});
+  const errors = [offerResult.error, userResult.error].filter(Boolean);
+  if (errors.length > 0) {
+    throw new Error(errors.map((error) => error?.message).join('; '));
+  }
+
+  return {
+    ...offer,
+    ...offerResult.value,
+    postDate: new Date(offerResult.value.postDate),
+    author: {...userResult.value, avatarPath}
   };
 }
