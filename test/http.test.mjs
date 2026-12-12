@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import express from 'express';
+import {Application} from '../dist/application.js';
 import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -9,7 +9,6 @@ import {Types} from 'mongoose';
 import {SignJWT} from 'jose';
 import {AuthService} from '../dist/shared/auth/auth.service.js';
 import {hashPassword} from '../dist/shared/auth/password.js';
-import {createExceptionFilter} from '../dist/shared/errors/exception-filter.js';
 import {FavoriteController} from '../dist/modules/favorite/favorite.controller.js';
 import {OfferController} from '../dist/modules/offer/offer.controller.js';
 import {CommentController} from '../dist/modules/comment/comment.controller.js';
@@ -22,7 +21,7 @@ function userDocument(data) {
   return user;
 }
 
-test('validation, comments, anonymous access and user sessions', async () => {
+test('validation, comments, anonymous access, CORS and user sessions', async (t) => {
   const users = [];
   const userService = {
     async create(data) { const user = userDocument({...data, password: await hashPassword(data.password)}); users.push(user); return user; },
@@ -57,16 +56,32 @@ test('validation, comments, anonymous access and user sessions', async () => {
     async findByOfferId(id) { return comments.filter((comment) => comment.offerId === id); }
   };
   const uploadDirectory = await mkdtemp(join(tmpdir(), 'six-cities-'));
-  const app = express();
-  app.use('/upload', express.static(uploadDirectory));
-  app.use(express.json());
-  app.use('/api', new OfferController(offerService, auth).router, new UserController(userService, auth, {get: () => uploadDirectory}).router, new FavoriteController(offerService, auth).router, new CommentController(commentService, offerService, auth).router);
-  app.use(createExceptionFilter({info() {}, error() {}}));
-  const server = app.listen(0);
+  const config = {init() {}, get(key) { return {PORT: 0, DB_HOST: '127.0.0.1', UPLOAD_DIRECTORY: uploadDirectory}[key]; }};
+  const application = new Application(
+    {info() {}, error() {}}, config, {async connect() {}},
+    new OfferController(offerService, auth), new UserController(userService, auth, config),
+    new FavoriteController(offerService, auth), new CommentController(commentService, offerService, auth)
+  );
+  const listen = application.app.listen.bind(application.app);
+  let server;
+  t.mock.method(application.app, 'listen', (...args) => { server = listen(...args); return server; });
+  await application.init();
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const request = (path, options = {}) => fetch(base + path, options);
   const json = (method, body, token) => ({method, headers: {'content-type': 'application/json', ...(token ? {authorization: `Bearer ${token}`} : {})}, body: JSON.stringify(body)});
   try {
+    const preflight = await request('/offers', {method: 'OPTIONS', headers: {
+      origin: 'http://localhost:5173',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type'
+    }});
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+    assert.match(preflight.headers.get('access-control-allow-methods'), /POST/);
+    assert.match(preflight.headers.get('access-control-allow-headers'), /authorization/);
+    const denied = await request('/favorites', {headers: {origin: 'http://localhost:5173'}});
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get('access-control-allow-origin'), '*');
     for (const email of ['one@example.com', 'two@example.com']) {
       const form = new FormData();
       for (const [key, value] of Object.entries({name: 'Test', email, password: 'secret12', type: 'regular'})) { form.set(key, value); }
@@ -83,6 +98,7 @@ test('validation, comments, anonymous access and user sessions', async () => {
     assert.match(avatar, /^\/upload\/[A-Za-z0-9_-]+\.png$/);
     uploadResponse = await fetch(`http://127.0.0.1:${server.address().port}${avatar}`);
     assert.deepEqual(Buffer.from(await uploadResponse.arrayBuffer()), png);
+    assert.equal(uploadResponse.headers.get('access-control-allow-origin'), '*');
     const invalid = new FormData();
     for (const [key, value] of Object.entries({name: 'Invalid', email: 'invalid@example.com', password: 'secret12', type: 'regular'})) { invalid.set(key, value); }
     invalid.set('avatar', new Blob(['not an image'], {type: 'image/png'}), 'bad.png');
@@ -92,6 +108,14 @@ test('validation, comments, anonymous access and user sessions', async () => {
     let response = await request('/users/login', json('POST', {email: 'one@example.com', password: 'wrong123'})); assert.equal(response.status, 401);
     response = await request('/users/login', json('POST', {email: 'one@example.com', password: 'secret12'})); const token1 = (await response.json()).token;
     response = await request('/users/login', json('POST', {email: 'two@example.com', password: 'secret12'})); const token2 = (await response.json()).token;
+    const blockedRegistration = new FormData();
+    for (const [key, value] of Object.entries({name: 'Blocked', email: 'blocked@example.com', password: 'secret12', type: 'regular'})) { blockedRegistration.set(key, value); }
+    blockedRegistration.set('avatar', new Blob([png], {type: 'image/png'}), 'avatar.png');
+    response = await request('/users/register', {method: 'POST', headers: {authorization: `Bearer ${token1}`}, body: blockedRegistration});
+    assert.equal(response.status, 403);
+    assert.equal(users.length, 3);
+    assert.equal((await readdir(uploadDirectory)).length, 1);
+    assert.equal((await request('/users/register', {method: 'POST', headers: {authorization: 'Bearer bad-token'}})).status, 401);
     const body = {title:'An apartment', description:'A lovely apartment in Paris', postDate:'2026-01-01T00:00:00.000Z', city:{name:'Paris', location:{latitude:48.85661, longitude:2.351499}}, previewImage:'https://example.com/a', images:Array.from({length: 6}, (_, i) => `https://example.com/${i}`), isPremium:true, rating:4, type:'apartment', rooms:1, guests:2, price:100, facilities:['Breakfast'], location:{latitude:1, longitude:2}};
     for (const [path, method] of [['/offers', 'POST'], ['/offers/not-an-id', 'PATCH'], ['/offers/not-an-id', 'DELETE'], ['/offers/not-an-id/comments', 'POST'], ['/favorites', 'GET'], ['/favorites/not-an-id', 'PUT'], ['/favorites/not-an-id', 'DELETE'], ['/users/status', 'GET'], ['/users/logout', 'DELETE']]) {
       assert.equal((await request(path, {method})).status, 401, `${method} ${path} must require authentication`);
@@ -147,5 +171,5 @@ test('validation, comments, anonymous access and user sessions', async () => {
     response = await request(`/offers/${offer.id}`, {method:'DELETE', headers:{authorization:`Bearer ${token1}`}}); assert.equal(response.status, 204);
     response = await request(`/offers/${offer.id}`); assert.equal(response.status, 404);
     response = await request('/users/login', {method:'POST', headers:{'content-type':'application/json'}, body:'{'}); assert.equal(response.status, 400);
-  } finally { server.close(); await rm(uploadDirectory, {recursive: true, force: true}); }
+  } finally { await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); await rm(uploadDirectory, {recursive: true, force: true}); }
 });

@@ -15,6 +15,7 @@ import {offerToTsv} from './helpers/offer-to-tsv.js';
 import {OfferService} from './modules/offer/offer-service.interface.js';
 import {UserService} from './modules/user/user-service.interface.js';
 import {Component} from './shared/container/component.js';
+import {Config} from './shared/config/config.interface.js';
 import {container} from './shared/container/container.js';
 import {DatabaseClient} from './shared/database-client/database-client.interface.js';
 import {MockOffer} from './types/mock-offer.type.js';
@@ -27,7 +28,7 @@ const HELP_TEXT = `
 Команды:
   --version                     выводит номер версии
   --help                        печатает этот текст
-  --import <path> <db-uri>      импортирует данные из TSV в MongoDB
+  --import <path> [db-uri]      импортирует данные из TSV в MongoDB
   --generate <n> <path> <url>   генерирует произвольное количество тестовых данных
 `;
 
@@ -40,8 +41,14 @@ async function showVersion(): Promise<void> {
 }
 
 async function importOffers(filePath: string | undefined, databaseUri: string | undefined): Promise<void> {
-  if (!filePath || !databaseUri) {
-    throw new Error('Использование: --import <path> <db-uri>.');
+  if (!filePath) {
+    throw new Error('Использование: --import <path> [db-uri].');
+  }
+
+  if (!databaseUri) {
+    const config = container.get<Config>(Component.Config);
+    config.init();
+    databaseUri = config.get('DB_URI') || `mongodb://${config.get('DB_HOST')}:27017/six-cities`;
   }
 
   const databaseClient = container.get<DatabaseClient>(Component.DatabaseClient);
