@@ -1,4 +1,5 @@
 import express, {Express} from 'express';
+import cors from 'cors';
 import {inject, injectable} from 'inversify';
 import {CommentController} from './modules/comment/comment.controller.js';
 import {FavoriteController} from './modules/favorite/favorite.controller.js';
@@ -25,6 +26,7 @@ export class Application {
   ) {}
 
   private registerMiddleware(): void {
+    this.app.use(cors());
     this.app.use(express.json());
     this.app.use('/upload', express.static(this.config.get('UPLOAD_DIRECTORY')));
     this.app.use('/img', express.static('markup/img'));

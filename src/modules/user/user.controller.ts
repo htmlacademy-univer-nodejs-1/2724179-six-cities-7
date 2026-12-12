@@ -5,6 +5,7 @@ import {inject, injectable} from 'inversify';
 import {AuthService, AuthSession} from '../../shared/auth/auth.service.js';
 import {verifyPassword} from '../../shared/auth/password.js';
 import {RequireAuthMiddleware} from '../../shared/middleware/require-auth.middleware.js';
+import {RequireAnonymousMiddleware} from '../../shared/middleware/require-anonymous.middleware.js';
 import {Component} from '../../shared/container/component.js';
 import {Controller} from '../../shared/controller/controller.js';
 import {Config} from '../../shared/config/config.interface.js';
@@ -26,7 +27,7 @@ export class UserController extends Controller {
   ) {
     super();
     this.addRoutes([
-      {path: '/users/register', method: 'post', middleware: [new UploadFileMiddleware(this.config), new ValidateMiddleware(createUserSchema)], handler: this.create},
+      {path: '/users/register', method: 'post', middleware: [new RequireAnonymousMiddleware(this.auth), new UploadFileMiddleware(this.config), new ValidateMiddleware(createUserSchema)], handler: this.create},
       {path: '/users/login', method: 'post', middleware: [new ValidateMiddleware(loginUserSchema)], handler: this.login},
       {path: '/users/logout', method: 'delete', middleware: [new RequireAuthMiddleware(this.auth)], handler: this.logout},
       {path: '/users/status', method: 'get', middleware: [new RequireAuthMiddleware(this.auth)], handler: this.status}

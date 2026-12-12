@@ -10,7 +10,36 @@ npm install
 
 Команда запустит процесс установки зависимостей проекта из **npm**.
 
-### Сценарии
+## Запуск проекта
+
+1. Установите зависимости: `npm install`.
+2. Скопируйте `.env.example` в `.env` и задайте свои значения.
+3. Запустите MongoDB: `docker compose up -d`. Для настроек из примера база
+   доступна на порту 27017, mongo-express — на `http://localhost:8081`.
+4. При необходимости импортируйте данные: `npm run cli -- --import ./mocks/test.tsv`.
+5. Запустите сервис: `npm start`. API доступен на `http://localhost:4000/api`
+   при `PORT=4000`. Спецификация находится в `specification/specification.yml`,
+   примеры HTTP-запросов — в `requests.http`.
+
+При запуске сервис проверяет настройки и подключение к базе. При некорректных
+обязательных настройках сервер не запускается. `.env` исключён из Git.
+Файл `.env-example` сохранён для совместимости с прежними инструкциями.
+
+### Переменные окружения
+
+* `PORT=4000` — порт HTTP-сервера, обязательный параметр.
+* `DB_HOST=127.0.0.1` — IP-адрес MongoDB, обязательный параметр.
+* `DB_URI=mongodb://admin:test@127.0.0.1:27017/six-cities?authSource=admin` —
+  строка подключения для Docker Compose. Необязательная: без неё используется
+  `mongodb://<DB_HOST>:27017/six-cities`.
+* `SALT=example-salt-change-before-use` — обязательная непустая настройка соли;
+  для хеширования паролей используется индивидуальная случайная соль.
+* `JWT_SECRET=replace-this-with-a-random-secret-of-at-least-32-characters` —
+  обязательный секрет подписи JWT, минимум 32 символа; замените своим случайным значением.
+* `UPLOAD_DIRECTORY=uploads` — каталог аватаров, по умолчанию `uploads`.
+  При изменении пути исключите свой каталог из Git.
+
+## Сценарии
 
 В `package.json` предопределено несколько сценариев.
 
@@ -50,6 +79,11 @@ npm run lint
 
 **Обратите внимание**, при запуске данной команды, ошибки выводятся в терминал.
 
+#### Проверить API
+
+`npm test` собирает проект и запускает HTTP-тесты с тестовыми сервисами без MongoDB.
+Проверяются валидация, права доступа, JWT, избранное, аватары и CORS.
+
 #### Запустить ts-модуль без компиляции
 
 ```bash
@@ -88,6 +122,10 @@ npm run mock:server
 npm run cli -- --generate 10 ./mocks/generated/offers.tsv http://localhost:3000/offers
 npm run cli -- --import ./mocks/generated/offers.tsv
 ```
+
+Импорт берёт подключение из `.env`. При необходимости его можно переопределить
+вторым аргументом: `npm run cli -- --import ./mocks/generated/offers.tsv "mongodb://localhost:27017/six-cities"`.
+CLI без аргументов выводит справку, `--version` — версию из `package.json`.
 
 Директория `mocks/generated` исключена из Git.
 
