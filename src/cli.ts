@@ -61,13 +61,20 @@ async function importOffers(filePath: string | undefined, databaseUri: string | 
     const fileStream = createReadStream(filePath, {encoding: 'utf-8'});
     const lines = createInterface({input: fileStream, crlfDelay: Infinity});
     let importedOffers = 0;
+    let lineNumber = 0;
 
     for await (const line of lines) {
+      lineNumber++;
       if (!line.trim()) {
         continue;
       }
 
-      const offer = createOffer(line);
+      let offer;
+      try {
+        offer = createOffer(line);
+      } catch (error) {
+        throw new Error(`Строка ${lineNumber}: ${error instanceof Error ? error.message : String(error)}`);
+      }
       const user = await userService.findByEmail(offer.author.email) ?? await userService.create(offer.author);
       const {author, ...offerData} = offer;
       void author;

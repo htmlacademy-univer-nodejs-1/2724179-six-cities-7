@@ -16,6 +16,9 @@ export function createExceptionFilter(logger: Logger): ErrorRequestHandler {
     if (error instanceof HttpError) {
       code = error.statusCode;
       message = error.message;
+    } else if (typeof error === 'object' && error !== null && 'type' in error && error.type === 'entity.too.large') {
+      code = StatusCodes.REQUEST_TOO_LONG;
+      message = 'Размер тела запроса превышает допустимый лимит';
     } else if (malformedJson) {
       code = StatusCodes.BAD_REQUEST;
       message = 'Некорректный JSON';
