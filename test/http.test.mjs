@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Application} from '../dist/application.js';
-import {mkdtemp, readdir, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Types} from 'mongoose';
@@ -90,7 +90,7 @@ test('validation, comments, anonymous access, CORS and user sessions', async (t)
     }
     const form = new FormData();
     for (const [key, value] of Object.entries({name: 'Avatar', email: 'avatar@example.com', password: 'secret12', type: 'regular'})) { form.set(key, value); }
-    const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
+    const png = await readFile(new URL('../markup/img/no-places.png', import.meta.url));
     form.set('avatar', new Blob([png], {type: 'image/png'}), 'avatar.png');
     let uploadResponse = await request('/users/register', {method: 'POST', body: form});
     assert.equal(uploadResponse.status, 201);
@@ -103,7 +103,12 @@ test('validation, comments, anonymous access, CORS and user sessions', async (t)
     for (const [key, value] of Object.entries({name: 'Invalid', email: 'invalid@example.com', password: 'secret12', type: 'regular'})) { invalid.set(key, value); }
     invalid.set('avatar', new Blob(['not an image'], {type: 'image/png'}), 'bad.png');
     assert.equal((await request('/users/register', {method: 'POST', body: invalid})).status, 400);
+    for (const [mime, bytes] of [['image/png', '89504e470d0a1a0a00000000'], ['image/jpeg', 'ffd8ff000000']]) {
+      invalid.set('avatar', new Blob([Buffer.from(bytes, 'hex')], {type: mime}), 'broken-image');
+      assert.equal((await request('/users/register', {method: 'POST', body: invalid})).status, 400);
+    }
     assert.equal((await readdir(uploadDirectory)).length, 1);
+    assert.equal(users.length, 3);
     assert.notEqual(users[0].password, 'secret12');
     let response = await request('/users/login', json('POST', {email: 'one@example.com', password: 'wrong123'})); assert.equal(response.status, 401);
     response = await request('/users/login', json('POST', {email: 'one@example.com', password: 'secret12'})); const token1 = (await response.json()).token;
@@ -175,5 +180,16 @@ test('validation, comments, anonymous access, CORS and user sessions', async (t)
     response = await request(`/offers/${offer.id}`, {method:'DELETE', headers:{authorization:`Bearer ${token1}`}}); assert.equal(response.status, 204);
     response = await request(`/offers/${offer.id}`); assert.equal(response.status, 404);
     response = await request('/users/login', {method:'POST', headers:{'content-type':'application/json'}, body:'{'}); assert.equal(response.status, 400);
+    response = await request('/users/login', json('POST', {email:'one@example.com', password:'x'.repeat(110000)}));
+    assert.equal(response.status, 413);
+    assert.equal((await response.json()).code, 413);
+    const jpegForm = new FormData();
+    for (const [key, value] of Object.entries({name:'JPEG', email:'jpeg@example.com', password:'secret12', type:'regular'})) { jpegForm.set(key, value); }
+    const jpeg = await readFile(new URL('../markup/img/avatar-max.jpg', import.meta.url));
+    jpegForm.set('avatar', new Blob([jpeg], {type:'image/jpeg'}), 'avatar.jpg');
+    const jpegResponse = await request('/users/register', {method:'POST', body:jpegForm});
+    assert.equal(jpegResponse.status, 201);
+    const jpegPath = (await jpegResponse.json()).avatarPath;
+    assert.deepEqual(Buffer.from(await (await fetch(`http://127.0.0.1:${server.address().port}${jpegPath}`)).arrayBuffer()), jpeg);
   } finally { await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); await rm(uploadDirectory, {recursive: true, force: true}); }
 });

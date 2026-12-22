@@ -20,15 +20,15 @@ const postDate = Joi.string().isoDate().custom((value: string, helpers) => {
 const offerFields = {
   title: Joi.string().trim().min(10).max(100).options({convert: true}), description: Joi.string().trim().min(20).max(1024).options({convert: true}),
   postDate, city, previewImage: Joi.string().uri(),
-  images: Joi.array().items(Joi.string().uri()).length(6).unique(), isPremium: Joi.boolean(),
+  images: Joi.array().items(Joi.string().uri()).length(6), isPremium: Joi.boolean(),
   rating: Joi.number().min(1).max(5).multiple(0.1), type: Joi.string().valid(...Object.values(HousingType)),
   rooms: Joi.number().integer().min(1).max(8), guests: Joi.number().integer().min(1).max(10),
-  price: Joi.number().integer().min(100).max(100000),
+  price: Joi.number().min(100).max(100000),
   facilities: Joi.array().items(Joi.string().valid(...Object.values(Facility))).min(1).unique(), location
 };
 export const createOfferSchema = Joi.object(offerFields).fork(Object.keys(offerFields), (field) => field.required()).required();
 export const updateOfferSchema = Joi.object(offerFields).min(1).required();
-export const createCommentSchema = Joi.object({text: Joi.string().trim().min(5).max(1024).options({convert: true}).required(), rating: Joi.number().integer().min(1).max(5).required()}).required();
+export const createCommentSchema = Joi.object({text: Joi.string().trim().min(5).max(1024).options({convert: true}).required(), rating: Joi.number().min(1).max(5).required()}).required();
 const email = Joi.string().trim().lowercase().email().options({convert: true}).required();
 const password = Joi.string().min(6).max(12).required();
 export const createUserSchema = Joi.object({name: Joi.string().trim().min(1).max(15).options({convert: true}).required(), email, password, type: Joi.string().valid(...Object.values(UserType)).required()}).required();

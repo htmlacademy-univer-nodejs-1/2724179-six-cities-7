@@ -39,6 +39,9 @@ test('normalization validates the saved text length and keeps numeric validation
   ]) {
     assert.ok(createOfferSchema.validate({...body, ...update}, options).error, JSON.stringify(update));
   }
+  assert.equal(createOfferSchema.validate({...body, price:100.5, images:Array(6).fill(body.images[0])}, options).error, undefined);
+  assert.equal(createCommentSchema.validate({text:'Good apartment', rating:4.5}, options).error, undefined);
+  assert.ok(createCommentSchema.validate({text:'Good apartment', rating:5.1}, options).error);
   assert.ok(updateOfferSchema.validate({}, options).error);
   assert.ok(createCommentSchema.validate({text:'   a ', rating:5}, options).error);
   assert.ok(createUserSchema.validate({name:' ', email:'test@example.com', password:'secret12', type:'pro'}, options).error);
