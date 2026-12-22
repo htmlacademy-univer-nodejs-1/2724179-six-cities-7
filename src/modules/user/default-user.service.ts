@@ -15,6 +15,7 @@ export class DefaultUserService implements UserService {
   ) {}
 
   public async create(data: CreateUserDto): Promise<DocumentType<UserEntity>> {
+    await this.userModel.init();
     return this.userModel.create({...data, password: await hashPassword(data.password)});
   }
 

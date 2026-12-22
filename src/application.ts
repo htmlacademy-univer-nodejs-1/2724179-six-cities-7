@@ -35,17 +35,22 @@ export class Application {
   public async init(): Promise<void> {
     this.config.init();
     const uri = this.config.get('DB_URI') || `mongodb://${this.config.get('DB_HOST')}:27017/six-cities`;
-    await this.database.connect(uri);
-    this.registerMiddleware();
-    this.app.use('/api', this.offerController.router, this.userController.router, this.favoriteController.router, this.commentController.router);
-    this.app.use(createExceptionFilter(this.logger));
-    const port = this.config.get('PORT');
-    await new Promise<void>((resolve, reject) => {
-      const server = this.app.listen(port, () => {
-        this.logger.info(`Сервер запущен на порту ${port}`);
-        resolve();
+    try {
+      await this.database.connect(uri);
+      this.registerMiddleware();
+      this.app.use('/api', this.offerController.router, this.userController.router, this.favoriteController.router, this.commentController.router);
+      this.app.use(createExceptionFilter(this.logger));
+      const port = this.config.get('PORT');
+      await new Promise<void>((resolve, reject) => {
+        const server = this.app.listen(port, () => {
+          this.logger.info(`Сервер запущен на порту ${port}`);
+          resolve();
+        });
+        server.once('error', reject);
       });
-      server.once('error', reject);
-    });
+    } catch (error) {
+      await this.database.disconnect();
+      throw error;
+    }
   }
 }

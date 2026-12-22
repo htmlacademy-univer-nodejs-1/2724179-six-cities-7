@@ -63,8 +63,9 @@ export class OfferController extends Controller {
 
   private async index(req: Request, res: Response): Promise<void> {
     const session = await this.auth.optional(req);
-    const limit = req.query.limit === undefined ? 60 : Number(req.query.limit);
-    if (!Number.isInteger(limit) || limit < 1) {
+    const rawLimit = req.query.limit;
+    const limit = rawLimit === undefined ? 60 : Number(rawLimit);
+    if ((rawLimit !== undefined && (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit))) || !Number.isSafeInteger(limit) || limit < 1) {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Некорректный параметр limit');
     }
     const offers = await this.service.find(limit);

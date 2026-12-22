@@ -41,7 +41,7 @@ paths:
       parameters:
         - name: limit
           in: query
-          description: Количество предложений в ответе.
+          description: Положительное безопасное целое число предложений в ответе.
           required: false
           schema:
             type: integer
@@ -59,6 +59,8 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -85,6 +87,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -113,6 +117,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -139,6 +145,8 @@ paths:
                 $ref: '#/components/schemas/Offer'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -227,6 +235,8 @@ paths:
                 $ref: '#/components/schemas/Comment'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -260,6 +270,8 @@ paths:
                   $ref: '#/components/schemas/OfferSummary'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -354,6 +366,8 @@ paths:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '409':
           $ref: '#/components/responses/Conflict'
         '401':
@@ -385,6 +399,8 @@ paths:
                 $ref: '#/components/schemas/AuthToken'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '401':
           description: Неверный email или пароль.
           content:
@@ -463,6 +479,13 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ValidationError'
+
+    PayloadTooLarge:
+      description: Размер тела запроса превышает допустимый лимит.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
 
     Unauthorized:
       description: Для выполнения операции требуется авторизация.
@@ -714,7 +737,6 @@ components:
           type: array
           minItems: 6
           maxItems: 6
-          uniqueItems: true
           items:
             type: string
             format: uri
@@ -747,7 +769,7 @@ components:
           maximum: 10
           example: 4
         price:
-          type: integer
+          type: number
           minimum: 100
           maximum: 100000
           example: 350
@@ -792,7 +814,6 @@ components:
           type: array
           minItems: 6
           maxItems: 6
-          uniqueItems: true
           items:
             type: string
             format: uri
@@ -815,7 +836,7 @@ components:
           minimum: 1
           maximum: 10
         price:
-          type: integer
+          type: number
           minimum: 100
           maximum: 100000
         facilities:
@@ -846,7 +867,7 @@ components:
         id:
           $ref: '#/components/schemas/ObjectId'
         price:
-          type: integer
+          type: number
           minimum: 100
           maximum: 100000
         title:
@@ -923,7 +944,6 @@ components:
           type: array
           minItems: 6
           maxItems: 6
-          uniqueItems: true
           items:
             type: string
             format: uri
@@ -948,7 +968,7 @@ components:
           minimum: 1
           maximum: 10
         price:
-          type: integer
+          type: number
           minimum: 100
           maximum: 100000
         facilities:
@@ -979,7 +999,7 @@ components:
           maxLength: 1024
           example: Отличное расположение и очень уютная квартира.
         rating:
-          type: integer
+          type: number
           minimum: 1
           maximum: 5
           example: 5
@@ -1005,7 +1025,7 @@ components:
           format: date-time
           readOnly: true
         rating:
-          type: integer
+          type: number
           minimum: 1
           maximum: 5
         author:

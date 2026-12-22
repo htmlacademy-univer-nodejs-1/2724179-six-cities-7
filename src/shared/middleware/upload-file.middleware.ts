@@ -5,6 +5,7 @@ import {StatusCodes} from 'http-status-codes';
 import {extension} from 'mime-types';
 import multer from 'multer';
 import {nanoid} from 'nanoid';
+import sharp from 'sharp';
 import {Config} from '../config/config.interface.js';
 import {HttpError} from '../errors/http-error.js';
 import {Middleware} from './middleware.interface.js';
@@ -32,7 +33,9 @@ export class UploadFileMiddleware implements Middleware {
       const directory = this.config.get('UPLOAD_DIRECTORY');
       const filename = `${nanoid()}.${ext}`;
       const path = join(directory, filename);
-      void mkdir(directory, {recursive: true}).then(() => writeFile(path, file.buffer, {flag: 'wx'})).then(() => {
+      void sharp(file.buffer, {failOn: 'warning', limitInputPixels: 25000000}).raw().toBuffer().catch(() => {
+        throw new HttpError(StatusCodes.BAD_REQUEST, 'Не удалось прочитать изображение JPG или PNG');
+      }).then(() => mkdir(directory, {recursive: true})).then(() => writeFile(path, file.buffer, {flag: 'wx'})).then(() => {
         file.filename = filename;
         file.path = path;
         res.once('finish', () => {
